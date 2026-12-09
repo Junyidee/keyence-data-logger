@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Keyence Measurement Logger</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen pb-16">
+  <header class="bg-slate-900 text-white px-4 py-3 sticky top-0 z-20 flex justify-between items-center shadow">
+    <div>
+      <h1 class="font-bold text-base">Keyence Data Logger</h1>
+      <p id="statusText" class="text-xs text-emerald-400">Google Drive Synced</p>
+    </div>
+    <button onclick="showHome()" class="bg-slate-700 px-3 py-1.5 rounded text-sm font-medium">All Works</button>
+  </header>
+
+  <main class="max-w-lg mx-auto p-4 space-y-4">
+    <div id="errorBanner" class="hidden bg-red-100 border border-red-400 text-red-800 px-3 py-2 rounded-lg text-xs"></div>
+
+    <section id="homeView" class="space-y-4">
+      <div class="bg-white p-4 rounded-xl shadow-sm space-y-3">
+        <h2 class="font-bold text-lg">Start New Measurement Log</h2>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Section</label>
+          <select id="sectionSelect" onchange="updateDefaultName()" class="w-full border rounded-lg p-3 text-base bg-white">
+            <option value="PMB6092">PMB6092 (5 Keyence DIMs)</option>
+            <option value="PMB6093">PMB6093 (5 Keyence DIMs)</option>
+            <option value="PMB6094">PMB6094 (14 Keyence DIMs)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Work Name (Editable)</label>
+          <input id="workNameInput" type="text" class="w-full border rounded-lg p-3 text-base font-mono" />
+        </div>
+        <button id="createBtn" onclick="createWork()" class="w-full bg-blue-600 active:bg-blue-700 text-white font-bold py-3.5 rounded-xl text-base shadow">
+          + Create Work & Start Capture
+        </button>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm space-y-3">
+        <h2 class="font-bold text-lg">Saved Works on Google Drive</h2>
+        <div id="worksList" class="space-y-2 text-sm text-slate-600">Loading...</div>
+      </div>
+    </section>
+
+    <section id="workView" class="hidden space-y-4">
+      <div class="bg-white p-4 rounded-xl shadow-sm flex justify-between items-center">
+        <div>
+          <span id="activeSectionBadge" class="text-xs font-bold bg-blue-100 text-blue-800 px-2 py-0.5 rounded"></span>
+          <h2 id="activeWorkTitle" class="font-bold text-base font-mono mt-1"></h2>
+          <p id="sampleCountText" class="text-xs text-slate-500"></p>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="exportExcel()" class="bg-emerald-600 text-white px-3 py-2 rounded-lg text-sm font-bold">Export .xlsx</button>
+          <button onclick="deleteCurrentWork()" class="bg-red-100 text-red-700 px-3 py-2 rounded-lg text-sm font-bold">Delete</button>
+        </div>
+      </div>
+
+      <div class="bg-white p-4 rounded-xl shadow-sm space-y-3">
+        <label class="block w-full bg-blue-600 active:bg-blue-700 text-white text-center font-bold py-4 rounded-xl text-base cursor-pointer shadow">
+          Capture / Upload Keyence Photo (Sample #<span id="nextSampleNum">1</span>)
+          <input id="photoInput" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoSelected(event)" />
+        </label>
+        <button onclick="openManualBlankReview()" class="w-full bg-slate-200 text-slate-800 font-semibold py-2.5 rounded-lg text-sm">
+          Or Enter Sample Manually (Skip OCR)
+        </button>
+        <div id="ocrSpinner" class="hidden text-center py-3 text-blue-700 font-semibold animate-pulse">
+          Reading Keyence screen & mapping dimensions...
+        </div>
+      </div>
+
+      <div id="reviewCard" class="hidden bg-white p-4 rounded-xl shadow-md border-2 border-blue-500 space-y-3">
+        <div class="flex justify-between items-center">
+          <h3 class="font-bold text-base">Review Sample #<span id="reviewSampleNo"></span></h3>
+          <input id="sampleDateInput" type="date" class="border rounded px-2 py-1 text-sm" />
+        </div>
+        <div id="reviewFields" class="space-y-2.5"></div>
+        <details class="text-xs text-slate-500">
+          <summary class="cursor-pointer font-semibold">Raw OCR Audit Text</summary>
+          <pre id="rawOcrBox" class="mt-1 p-2 bg-slate-100 rounded whitespace-pre-wrap"></pre>
+        </details>
+        <div class="flex gap-2 pt-2">
+          <button onclick="cancelReview()" class="flex-1 bg-slate-200 py-3 rounded-xl font-bold text-slate-700">Cancel</button>
+          <button id="saveSampleBtn" onclick="saveSample()" class="w-2/3 bg-emerald-600 text-white py-3 rounded-xl font-bold shadow">
+            Save Row & Sync Drive
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-white p-4 rounded-xl shadow-sm space-y-3">
+        <h3 class="font-bold text-base">Recorded Rows (Copy-Paste Ready)</h3>
+        <div id="samplesList" class="space-y-3"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let MAPPINGS = {}, currentWork = null, pendingPhotoB64 = null, pendingFields = [], pendingRawText = "";
+
+    function showErr(msg) {
+      const el = document.getElementById("errorBanner");
+      if (!msg) { el.classList.add("hidden"); return; }
+      el.textContent = msg;
+      el.classList.remove("hidden");
+    }
+
+    function todayStr() {
+      return new Date().toLocaleDateString("en-CA");
+    }
+
+    function updateDefaultName() {
+      const sec = document.getElementById("sectionSelect").value;
+      document.getElementById("workNameInput").value = `${todayStr()}_${sec}_R1`;
+    }
+
+    async function init() {
+      updateDefaultName();
+      MAPPINGS = await (await fetch("/api/mappings")).json();
+      await loadWorksList();
+    }
+
+    async function loadWorksList() {
+      const listEl = document.getElementById("worksList");
+      listEl.innerHTML = "Refreshing from Google Drive...";
+      showErr("");
+      try {
+        const res = await fetch("/api/works");
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to connect to Google Drive");
+        if (!data.length) {
+          listEl.innerHTML = "<p class='text-slate-400'>No saved works yet.</p>";
+          return;
+        }
+        listEl.innerHTML = data.map(w => `
+          <div onclick="openWork('${w.work_name}')" class="border rounded-lg p-3 flex justify-between items-center active:bg-slate-50 cursor-pointer">
+            <div>
+              <div class="font-mono font-bold text-slate-900">${w.work_name}</div>
+              <div class="text-xs text-slate-500">${w.section} • ${w.samples.length} sample(s)</div>
+            </div>
+            <span class="text-blue-600 font-bold text-sm">Open -></span>
+          </div>
+        `).join("");
+      } catch (e) {
+        listEl.innerHTML = "<p class='text-red-500'>Could not load Drive folder.</p>";
+        showErr("Drive Connection Notice: " + e.message);
+      }
+    }
+
+    async function createWork() {
+      const work_name = document.getElementById("workNameInput").value.trim();
+      const section = document.getElementById("sectionSelect").value;
+      if (!work_name) return alert("Enter a work name");
+      const btn = document.getElementById("createBtn");
+      btn.disabled = true; btn.textContent = "Creating on Google Drive...";
+      showErr("");
+      try {
+        const res = await fetch("/api/works", {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({work_name, section})
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Create failed");
+        currentWork = data;
+        renderWorkView();
+      } catch (e) {
+        showErr("Error: " + e.message);
+      } finally {
+        btn.disabled = false; btn.textContent = "+ Create Work & Start Capture";
+      }
+    }
+
+    async function openWork(workName) {
+      showErr("");
+      const res = await fetch(`/api/works/${encodeURIComponent(workName)}`);
+      const data = await res.json();
+      if (!res.ok) return showErr(data.detail || "Could not open work");
+      currentWork = data;
+      renderWorkView();
+    }
+
+    function showHome() {
+      document.getElementById("workView").classList.add("hidden");
+      document.getElementById("homeView").classList.remove("hidden");
+      loadWorksList();
+    }
+
+    function renderWorkView() {
+      document.getElementById("homeView").classList.add("hidden");
+      document.getElementById("workView").classList.remove("hidden");
+      document.getElementById("reviewCard").classList.add("hidden");
+      document.getElementById("activeSectionBadge").textContent = currentWork.section;
+      document.getElementById("activeWorkTitle").textContent = currentWork.work_name;
+      document.getElementById("sampleCountText").textContent = `${currentWork.samples.length} row(s) recorded`;
+      document.getElementById("nextSampleNum").textContent = currentWork.next_sample_no;
+
+      const samplesEl = document.getElementById("samplesList");
+      if (!currentWork.samples.length) {
+        samplesEl.innerHTML = "<p class='text-sm text-slate-400'>No samples recorded yet.</p>";
+        return;
+      }
+      samplesEl.innerHTML = [...currentWork.samples].reverse().map(s => {
+        const fileId = (currentWork.photo_file_ids || {})[`${s.sample_no}.jpg`];
+        const thumb = fileId ? `<img src="/api/photo/${fileId}" class="w-16 h-16 object-cover rounded border" />` : "";
+        const vals = Object.entries(s.readings)
+          .filter(([_, v]) => v !== null)
+          .map(([k, v]) => `<span class="bg-slate-100 px-2 py-0.5 rounded font-mono text-xs">${k}: <b>${Number(v).toFixed(3)}</b></span>`)
+          .join(" ");
+        return `
+          <div class="border rounded-lg p-3 flex gap-3 items-start">
+            ${thumb}
+            <div class="flex-1 space-y-1">
+              <div class="flex justify-between text-xs font-bold">
+                <span>Row #${s.sample_no}</span>
+                <span class="text-slate-500">${s.date}</span>
+              </div>
+              <div class="flex flex-wrap gap-1">${vals}</div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function handlePhotoSelected(evt) {
+      const file = evt.target.files[0];
+      if (!file) return;
+      document.getElementById("ocrSpinner").classList.remove("hidden");
+      const fd = new FormData();
+      fd.append("section", currentWork.section);
+      fd.append("photo", file);
+      try {
+        const data = await (await fetch("/api/ocr", {method: "POST", body: fd})).json();
+        pendingPhotoB64 = data.photo_b64;
+        pendingFields = data.fields;
+        pendingRawText = data.raw_text || "";
+        showReviewCard();
+      } catch (e) {
+        alert("OCR error — opening manual entry.");
+        openManualBlankReview();
+      } finally {
+        document.getElementById("ocrSpinner").classList.add("hidden");
+        evt.target.value = "";
+      }
+    }
+
+    function openManualBlankReview() {
+      pendingPhotoB64 = null;
+      pendingRawText = "Manual entry (no OCR)";
+      pendingFields = MAPPINGS[currentWork.section].columns
+        .filter(c => c.keyence_no !== null)
+        .map(c => ({
+          dim: c.dim, print_dim: c.print_dim, col_letter: c.col_letter,
+          keyence_no: c.keyence_no, nom: c.nom, lsl: c.lsl, usl: c.usl,
+          value: null, source: "Manual Entry", in_tolerance: null
+        }));
+      showReviewCard();
+    }
+
+    function showReviewCard() {
+      document.getElementById("reviewSampleNo").textContent = currentWork.next_sample_no;
+      document.getElementById("sampleDateInput").value = todayStr();
+      document.getElementById("rawOcrBox").textContent = pendingRawText;
+      document.getElementById("reviewFields").innerHTML = pendingFields.map((f, i) => {
+        const isEst = f.source === "Closest-Value Estimate";
+        const badgeColor = isEst ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-700";
+        const warnText = isEst ? " — estimated guess — confirm" : "";
+        return `
+          <div id="rowBox_${i}" class="p-2.5 rounded-lg border ${getTolBorder(f.value, f.lsl, f.usl)}">
+            <div class="flex justify-between items-center text-xs mb-1">
+              <span class="font-bold">${f.dim} <span class="text-slate-500">(Col ${f.col_letter} • [${f.keyence_no}])</span></span>
+              <span class="px-1.5 py-0.5 rounded font-medium ${badgeColor}">${f.source}${warnText}</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <input type="number" step="0.001" id="valInput_${i}" value="${f.value ?? ''}"
+                oninput="onValEdit(${i})" placeholder="Blank"
+                class="w-full border rounded px-2.5 py-2 font-mono text-base font-bold bg-white" />
+              <span class="text-xs text-slate-500 whitespace-nowrap">${f.lsl}–${f.usl}</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+      document.getElementById("reviewCard").classList.remove("hidden");
+    }
+
+    function getTolBorder(val, lsl, usl) {
+      if (val === null || val === "" || isNaN(val)) return "border-slate-300 bg-slate-50";
+      const n = Number(val);
+      return (n >= lsl && n <= usl) ? "border-emerald-400 bg-emerald-50" : "border-red-500 bg-red-50";
+    }
+
+    function onValEdit(i) {
+      const raw = document.getElementById(`valInput_${i}`).value;
+      pendingFields[i].value = raw === "" ? null : parseFloat(raw);
+      pendingFields[i].source = "Manual Entry";
+      document.getElementById(`rowBox_${i}`).className =
+        `p-2.5 rounded-lg border ${getTolBorder(pendingFields[i].value, pendingFields[i].lsl, pendingFields[i].usl)}`;
+    }
+
+    function cancelReview() { document.getElementById("reviewCard").classList.add("hidden"); }
+
+    async function saveSample() {
+      const btn = document.getElementById("saveSampleBtn");
+      btn.disabled = true; btn.textContent = "Saving & Syncing...";
+      showErr("");
+      const readings = {}, sources = {};
+      pendingFields.forEach(f => { readings[f.dim] = f.value; sources[f.dim] = f.source; });
+      try {
+        const res = await fetch(`/api/works/${encodeURIComponent(currentWork.work_name)}/samples`, {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            date: document.getElementById("sampleDateInput").value,
+            readings, sources, raw_ocr_text: pendingRawText, temp_photo_b64: pendingPhotoB64
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Save failed");
+        currentWork = data;
+        renderWorkView();
+      } catch (e) {
+        showErr("Save Error: " + e.message);
+      } finally {
+        btn.disabled = false; btn.textContent = "Save Row & Sync Drive";
+      }
+    }
+
+    function exportExcel() { window.location.href = `/api/works/${encodeURIComponent(currentWork.work_name)}/export`; }
+
+    async function deleteCurrentWork() {
+      if (!confirm(`Delete "${currentWork.work_name}" and all its photos from Google Drive?`)) return;
+      await fetch(`/api/works/${encodeURIComponent(currentWork.work_name)}`, {method: "DELETE"});
+      showHome();
+    }
+
+    init();
+  </script>
+</body>
+</html>
