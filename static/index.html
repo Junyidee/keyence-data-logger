@@ -3,331 +3,595 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
-  <title>Keyence Measurement Logger</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <title>Keyence Data Logger</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --navy: #0f172a;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --ok-bg: #dcfce7;
+      --ok-border: #16a34a;
+      --ng-bg: #fee2e2;
+      --ng-border: #dc2626;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header {
+      background: var(--navy); color: #fff; padding: 14px 18px;
+      display: flex; justify-content: space-between; align-items: center;
+      position: sticky; top: 0; z-index: 10;
+    }
+    header h1 { margin: 0; font-size: 18px; }
+    .sync-badge { font-size: 12px; color: #4ade80; margin-top: 2px; }
+    .btn {
+      border: none; border-radius: 10px; padding: 11px 16px; font-size: 15px;
+      font-weight: 600; cursor: pointer; display: inline-flex; align-items: center;
+      justify-content: center; gap: 6px; text-decoration: none;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; width: 100%; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-secondary { background: #e2e8f0; color: var(--text); }
+    .btn-dark { background: #334155; color: #fff; font-size: 13px; padding: 8px 12px; }
+    .btn-danger { background: #fee2e2; color: #b91c1c; font-size: 13px; padding: 7px 11px; }
+    .btn-success { background: #16a34a; color: #fff; width: 100%; }
+    main { max-width: 680px; margin: 16px auto; padding: 0 14px 40px; }
+    .card {
+      background: var(--card); border-radius: 14px; padding: 18px;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08); margin-bottom: 16px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 18px; }
+    label.field-label {
+      display: block; font-size: 12px; font-weight: 700; color: var(--muted);
+      letter-spacing: 0.04em; margin: 12px 0 6px; text-transform: uppercase;
+    }
+    select, input[type="text"], input[type="date"], input[type="number"] {
+      width: 100%; padding: 11px 12px; border: 1.5px solid var(--border);
+      border-radius: 10px; font-size: 15px; background: #fff;
+    }
+    .alert {
+      background: #fef2f2; border: 1px solid #fca5a5; color: #b91c1c;
+      padding: 12px 14px; border-radius: 10px; margin-bottom: 14px; font-size: 14px;
+    }
+    .hidden { display: none !important; }
+    .work-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 0; border-bottom: 1px solid #e2e8f0; gap: 10px;
+    }
+    .work-row:last-child { border-bottom: none; }
+    .work-meta { font-size: 13px; color: var(--muted); margin-top: 2px; }
+    .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+    @media (max-width: 480px) { .mode-grid { grid-template-columns: 1fr; } }
+    .photo-box {
+      border: 1.5px dashed var(--border); border-radius: 12px; padding: 12px;
+      background: #f8fafc; margin: 12px 0; text-align: center;
+    }
+    .photo-box img {
+      max-width: 100%; max-height: 220px; border-radius: 8px;
+      display: block; margin: 0 auto 10px; object-fit: contain;
+    }
+    .photo-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+    .dim-item {
+      border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 12px;
+      margin-bottom: 10px; transition: 0.15s;
+    }
+    .dim-item.in-tol { border-color: var(--ok-border); background: var(--ok-bg); }
+    .dim-item.out-tol { border-color: var(--ng-border); background: var(--ng-bg); }
+    .dim-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    .dim-title { font-weight: 700; font-size: 15px; }
+    .dim-tol { font-size: 12px; color: var(--muted); }
+    .dim-sub { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin: 3px 0 6px; }
+    .badge {
+      display: inline-block; padding: 2px 7px; border-radius: 999px;
+      font-size: 11px; font-weight: 600; background: #e2e8f0; color: #334155;
+    }
+    details { margin-top: 12px; font-size: 13px; }
+    pre {
+      background: #0f172a; color: #e2e8f0; padding: 10px; border-radius: 8px;
+      white-space: pre-wrap; word-break: break-word; font-size: 12px;
+    }
+    .sample-row {
+      padding: 10px 0; border-bottom: 1px solid #e2e8f0;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .sample-row:last-child { border-bottom: none; }
+  </style>
 </head>
-<body class="bg-slate-100 text-slate-900 min-h-screen pb-16">
-  <header class="bg-slate-900 text-white px-4 py-3 sticky top-0 z-20 flex justify-between items-center shadow">
+<body>
+  <header>
     <div>
-      <h1 class="font-bold text-base">Keyence Data Logger</h1>
-      <p id="statusText" class="text-xs text-emerald-400">Google Drive Synced</p>
+      <h1>Keyence Data Logger</h1>
+      <div class="sync-badge" id="syncStatus">Google Drive Synced</div>
     </div>
-    <button onclick="showHome()" class="bg-slate-700 px-3 py-1.5 rounded text-sm font-medium">All Works</button>
+    <button class="btn btn-dark" onclick="showHome()">All Works</button>
   </header>
 
-  <main class="max-w-lg mx-auto p-4 space-y-4">
-    <div id="errorBanner" class="hidden bg-red-100 border border-red-400 text-red-800 px-3 py-2 rounded-lg text-xs"></div>
+  <main>
+    <div id="errorBanner" class="alert hidden"></div>
 
-    <section id="homeView" class="space-y-4">
-      <div class="bg-white p-4 rounded-xl shadow-sm space-y-3">
-        <h2 class="font-bold text-lg">Start New Measurement Log</h2>
-        <div>
-          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Section</label>
-          <select id="sectionSelect" onchange="updateDefaultName()" class="w-full border rounded-lg p-3 text-base bg-white">
-            <option value="PMB6092">PMB6092 (5 Keyence DIMs)</option>
-            <option value="PMB6093">PMB6093 (5 Keyence DIMs)</option>
-            <option value="PMB6094">PMB6094 (14 Keyence DIMs)</option>
-          </select>
-        </div>
-        <div>
-          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Work Name (Editable)</label>
-          <input id="workNameInput" type="text" class="w-full border rounded-lg p-3 text-base font-mono" />
-        </div>
-        <button id="createBtn" onclick="createWork()" class="w-full bg-blue-600 active:bg-blue-700 text-white font-bold py-3.5 rounded-xl text-base shadow">
-          + Create Work & Start Capture
-        </button>
-      </div>
-      <div class="bg-white p-4 rounded-xl shadow-sm space-y-3">
-        <h2 class="font-bold text-lg">Saved Works on Google Drive</h2>
-        <div id="worksList" class="space-y-2 text-sm text-slate-600">Loading...</div>
-      </div>
-    </section>
+    <!-- HOME VIEW -->
+    <section id="homeView">
+      <div class="card">
+        <h2>Start New Measurement Log</h2>
+        <label class="field-label" for="sectionSelect">Section</label>
+        <select id="sectionSelect" onchange="updateDefaultWorkName()"></select>
 
-    <section id="workView" class="hidden space-y-4">
-      <div class="bg-white p-4 rounded-xl shadow-sm flex justify-between items-center">
-        <div>
-          <span id="activeSectionBadge" class="text-xs font-bold bg-blue-100 text-blue-800 px-2 py-0.5 rounded"></span>
-          <h2 id="activeWorkTitle" class="font-bold text-base font-mono mt-1"></h2>
-          <p id="sampleCountText" class="text-xs text-slate-500"></p>
-        </div>
-        <div class="flex gap-2">
-          <button onclick="exportExcel()" class="bg-emerald-600 text-white px-3 py-2 rounded-lg text-sm font-bold">Export .xlsx</button>
-          <button onclick="deleteCurrentWork()" class="bg-red-100 text-red-700 px-3 py-2 rounded-lg text-sm font-bold">Delete</button>
-        </div>
-      </div>
+        <label class="field-label" for="workNameInput">Work Name (Editable)</label>
+        <input type="text" id="workNameInput" />
 
-      <div class="bg-white p-4 rounded-xl shadow-sm space-y-3">
-        <label class="block w-full bg-blue-600 active:bg-blue-700 text-white text-center font-bold py-4 rounded-xl text-base cursor-pointer shadow">
-          Capture / Upload Keyence Photo (Sample #<span id="nextSampleNum">1</span>)
-          <input id="photoInput" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoSelected(event)" />
-        </label>
-        <button onclick="openManualBlankReview()" class="w-full bg-slate-200 text-slate-800 font-semibold py-2.5 rounded-lg text-sm">
-          Or Enter Sample Manually (Skip OCR)
-        </button>
-        <div id="ocrSpinner" class="hidden text-center py-3 text-blue-700 font-semibold animate-pulse">
-          Reading Keyence screen & mapping dimensions...
-        </div>
-      </div>
-
-      <div id="reviewCard" class="hidden bg-white p-4 rounded-xl shadow-md border-2 border-blue-500 space-y-3">
-        <div class="flex justify-between items-center">
-          <h3 class="font-bold text-base">Review Sample #<span id="reviewSampleNo"></span></h3>
-          <input id="sampleDateInput" type="date" class="border rounded px-2 py-1 text-sm" />
-        </div>
-        <div id="reviewFields" class="space-y-2.5"></div>
-        <details class="text-xs text-slate-500">
-          <summary class="cursor-pointer font-semibold">Raw OCR Audit Text</summary>
-          <pre id="rawOcrBox" class="mt-1 p-2 bg-slate-100 rounded whitespace-pre-wrap"></pre>
-        </details>
-        <div class="flex gap-2 pt-2">
-          <button onclick="cancelReview()" class="flex-1 bg-slate-200 py-3 rounded-xl font-bold text-slate-700">Cancel</button>
-          <button id="saveSampleBtn" onclick="saveSample()" class="w-2/3 bg-emerald-600 text-white py-3 rounded-xl font-bold shadow">
-            Save Row & Sync Drive
+        <div style="margin-top: 14px;">
+          <button class="btn btn-primary" id="createWorkBtn" onclick="createWork()">
+            + Create Work &amp; Start Capture
           </button>
         </div>
       </div>
 
-      <div class="bg-white p-4 rounded-xl shadow-sm space-y-3">
-        <h3 class="font-bold text-base">Recorded Rows (Copy-Paste Ready)</h3>
-        <div id="samplesList" class="space-y-3"></div>
+      <div class="card">
+        <h2>Saved Works on Google Drive</h2>
+        <div id="worksList" style="color: var(--muted); font-size: 14px;">Loading...</div>
+      </div>
+    </section>
+
+    <!-- WORK VIEW -->
+    <section id="workView" class="hidden">
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap;">
+          <div>
+            <h2 id="activeWorkTitle" style="margin-bottom:4px;"></h2>
+            <div id="activeWorkSubtitle" style="font-size:13px; color:var(--muted);"></div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <a id="exportExcelBtn" class="btn btn-secondary" href="#" target="_blank">Export .xlsx</a>
+            <button class="btn btn-secondary" onclick="showHome()">← Back</button>
+          </div>
+        </div>
+
+        <div id="captureActions" class="mode-grid" style="margin-top:16px;">
+          <button class="btn btn-primary" onclick="triggerOcrPicker()">
+            📷 Scan Keyence Screen (OCR)
+          </button>
+          <button class="btn btn-secondary" onclick="startManualEntry()">
+            ✍️ Skip OCR (Manual Input)
+          </button>
+        </div>
+        <input type="file" id="ocrFileInput" accept="image/*" class="hidden" onchange="handleOcrFile(event)" />
+        <div id="loadingNotice" class="hidden" style="margin-top:12px; font-size:14px; color:var(--primary); font-weight:600;">
+          Processing Keyence photo with Gemini OCR...
+        </div>
+      </div>
+
+      <!-- REVIEW / MANUAL ENTRY CARD -->
+      <div id="reviewCard" class="card hidden">
+        <h2 id="reviewTitle">Review &amp; Save Sample</h2>
+
+        <label class="field-label" for="sampleDateInput">Inspection Date</label>
+        <input type="date" id="sampleDateInput" />
+
+        <label class="field-label">Reference Photo (Saved to Drive)</label>
+        <div class="photo-box">
+          <img id="photoPreview" class="hidden" alt="Sample photo preview" />
+          <div id="noPhotoText" style="font-size:13px; color:var(--muted); margin-bottom:8px;">
+            No photo attached yet (optional for manual entry).
+          </div>
+          <div class="photo-actions">
+            <button type="button" class="btn btn-secondary" id="attachPhotoBtn" onclick="triggerManualPhotoPicker()">
+              📷 Take / Attach Photo
+            </button>
+            <button type="button" class="btn btn-danger hidden" id="removePhotoBtn" onclick="clearAttachedPhoto()">
+              ✕ Remove Photo
+            </button>
+          </div>
+          <input type="file" id="manualPhotoInput" accept="image/*" class="hidden" onchange="handleManualPhoto(event)" />
+        </div>
+
+        <div id="fieldsContainer"></div>
+
+        <details id="rawOcrDetails">
+          <summary style="cursor:pointer; font-weight:600; color:var(--muted);">Raw OCR Audit Text</summary>
+          <pre id="rawOcrText"></pre>
+        </details>
+
+        <div style="display:flex; gap:10px; margin-top:16px;">
+          <button class="btn btn-success" id="saveSampleBtn" onclick="saveSample()">Save Row &amp; Sync Drive</button>
+          <button class="btn btn-secondary" onclick="cancelReview()">Cancel</button>
+        </div>
+      </div>
+
+      <!-- SAVED SAMPLES CARD -->
+      <div class="card">
+        <h2>Logged Samples</h2>
+        <div id="samplesList" style="font-size:14px; color:var(--muted);">No samples logged yet.</div>
       </div>
     </section>
   </main>
 
   <script>
-    let MAPPINGS = {}, currentWork = null, pendingPhotoB64 = null, pendingFields = [], pendingRawText = "";
+    let MAPPINGS = {};
+    let activeMeta = null;
+    let currentFields = [];
+    let currentRawOcr = "";
+    let tempPhotoB64 = null;
 
-    function showErr(msg) {
+    function showError(msg) {
       const el = document.getElementById("errorBanner");
-      if (!msg) { el.classList.add("hidden"); return; }
+      if (!msg) { el.classList.add("hidden"); el.textContent = ""; return; }
       el.textContent = msg;
       el.classList.remove("hidden");
     }
 
-    function todayStr() {
-      return new Date().toLocaleDateString("en-CA");
-    }
-
-    function updateDefaultName() {
-      const sec = document.getElementById("sectionSelect").value;
-      document.getElementById("workNameInput").value = `${todayStr()}_${sec}_R1`;
+    function todayISO() {
+      const d = new Date();
+      const off = d.getTimezoneOffset() * 60000;
+      return new Date(d.getTime() - off).toISOString().slice(0, 10);
     }
 
     async function init() {
-      updateDefaultName();
-      MAPPINGS = await (await fetch("/api/mappings")).json();
-      await loadWorksList();
+      try {
+        const res = await fetch("/api/mappings");
+        MAPPINGS = await res.json();
+        const sel = document.getElementById("sectionSelect");
+        sel.innerHTML = "";
+        for (const [sec, cfg] of Object.entries(MAPPINGS)) {
+          const count = cfg.columns.filter(c => c.keyence_no !== null).length;
+          const opt = document.createElement("option");
+          opt.value = sec;
+          opt.textContent = `${sec} (${count} Keyence DIMs)`;
+          sel.appendChild(opt);
+        }
+        updateDefaultWorkName();
+        await loadWorks();
+      } catch (err) {
+        showError("Failed to initialize app: " + err.message);
+      }
     }
 
-    async function loadWorksList() {
+    function updateDefaultWorkName() {
+      const sec = document.getElementById("sectionSelect").value;
+      document.getElementById("workNameInput").value = `${todayISO()}_${sec}_R1`;
+    }
+
+    async function loadWorks() {
       const listEl = document.getElementById("worksList");
-      listEl.innerHTML = "Refreshing from Google Drive...";
-      showErr("");
       try {
         const res = await fetch("/api/works");
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Failed to connect to Google Drive");
-        if (!data.length) {
-          listEl.innerHTML = "<p class='text-slate-400'>No saved works yet.</p>";
+        if (!res.ok) throw new Error(await res.text());
+        const works = await res.json();
+        showError("");
+        if (!works.length) {
+          listEl.textContent = "No saved works yet.";
           return;
         }
-        listEl.innerHTML = data.map(w => `
-          <div onclick="openWork('${w.work_name}')" class="border rounded-lg p-3 flex justify-between items-center active:bg-slate-50 cursor-pointer">
+        listEl.innerHTML = works.map(w => `
+          <div class="work-row">
             <div>
-              <div class="font-mono font-bold text-slate-900">${w.work_name}</div>
-              <div class="text-xs text-slate-500">${w.section} • ${w.samples.length} sample(s)</div>
+              <strong>${w.work_name}</strong>
+              <div class="work-meta">${w.section} · ${w.samples.length} sample(s)</div>
             </div>
-            <span class="text-blue-600 font-bold text-sm">Open -></span>
+            <div style="display:flex; gap:6px;">
+              <button class="btn btn-secondary" style="padding:7px 12px; font-size:13px;" onclick="openWork('${w.work_name}')">Open</button>
+              <button class="btn btn-danger" onclick="deleteWork('${w.work_name}')">Delete</button>
+            </div>
           </div>
         `).join("");
-      } catch (e) {
-        listEl.innerHTML = "<p class='text-red-500'>Could not load Drive folder.</p>";
-        showErr("Drive Connection Notice: " + e.message);
+      } catch (err) {
+        listEl.innerHTML = `<span style="color:#dc2626;">Could not load Drive folder.</span>`;
+        showError("Drive Connection Notice: " + err.message);
       }
     }
 
     async function createWork() {
-      const work_name = document.getElementById("workNameInput").value.trim();
       const section = document.getElementById("sectionSelect").value;
-      if (!work_name) return alert("Enter a work name");
-      const btn = document.getElementById("createBtn");
-      btn.disabled = true; btn.textContent = "Creating on Google Drive...";
-      showErr("");
+      const work_name = document.getElementById("workNameInput").value.trim();
+      if (!work_name) return showError("Please enter a work name.");
+      const btn = document.getElementById("createWorkBtn");
+      btn.disabled = true;
       try {
         const res = await fetch("/api/works", {
-          method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({work_name, section})
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ work_name, section })
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Create failed");
-        currentWork = data;
+        if (!res.ok) throw new Error(await res.text());
+        activeMeta = await res.json();
+        showError("");
         renderWorkView();
-      } catch (e) {
-        showErr("Error: " + e.message);
+      } catch (err) {
+        showError("Error creating work: " + err.message);
       } finally {
-        btn.disabled = false; btn.textContent = "+ Create Work & Start Capture";
+        btn.disabled = false;
       }
     }
 
     async function openWork(workName) {
-      showErr("");
-      const res = await fetch(`/api/works/${encodeURIComponent(workName)}`);
-      const data = await res.json();
-      if (!res.ok) return showErr(data.detail || "Could not open work");
-      currentWork = data;
-      renderWorkView();
+      try {
+        const res = await fetch(`/api/works/${encodeURIComponent(workName)}`);
+        if (!res.ok) throw new Error(await res.text());
+        activeMeta = await res.json();
+        showError("");
+        renderWorkView();
+      } catch (err) {
+        showError("Error opening work: " + err.message);
+      }
+    }
+
+    async function deleteWork(workName) {
+      if (!confirm(`Delete "${workName}" from Google Drive?`)) return;
+      try {
+        await fetch(`/api/works/${encodeURIComponent(workName)}`, { method: "DELETE" });
+        await loadWorks();
+      } catch (err) {
+        showError("Delete failed: " + err.message);
+      }
     }
 
     function showHome() {
+      cancelReview();
       document.getElementById("workView").classList.add("hidden");
       document.getElementById("homeView").classList.remove("hidden");
-      loadWorksList();
+      loadWorks();
     }
 
     function renderWorkView() {
       document.getElementById("homeView").classList.add("hidden");
       document.getElementById("workView").classList.remove("hidden");
-      document.getElementById("reviewCard").classList.add("hidden");
-      document.getElementById("activeSectionBadge").textContent = currentWork.section;
-      document.getElementById("activeWorkTitle").textContent = currentWork.work_name;
-      document.getElementById("sampleCountText").textContent = `${currentWork.samples.length} row(s) recorded`;
-      document.getElementById("nextSampleNum").textContent = currentWork.next_sample_no;
+      document.getElementById("activeWorkTitle").textContent = activeMeta.work_name;
+      document.getElementById("activeWorkSubtitle").textContent =
+        `Section: ${activeMeta.section} · Next Sample: #${activeMeta.next_sample_no}`;
+      document.getElementById("exportExcelBtn").href =
+        `/api/works/${encodeURIComponent(activeMeta.work_name)}/export`;
+      renderSamplesList();
+    }
 
-      const samplesEl = document.getElementById("samplesList");
-      if (!currentWork.samples.length) {
-        samplesEl.innerHTML = "<p class='text-sm text-slate-400'>No samples recorded yet.</p>";
+    function renderSamplesList() {
+      const container = document.getElementById("samplesList");
+      if (!activeMeta.samples || !activeMeta.samples.length) {
+        container.textContent = "No samples logged yet.";
         return;
       }
-      samplesEl.innerHTML = [...currentWork.samples].reverse().map(s => {
-        const fileId = (currentWork.photo_file_ids || {})[`${s.sample_no}.jpg`];
-        const thumb = fileId ? `<img src="/api/photo/${fileId}" class="w-16 h-16 object-cover rounded border" />` : "";
-        const vals = Object.entries(s.readings)
-          .filter(([_, v]) => v !== null)
-          .map(([k, v]) => `<span class="bg-slate-100 px-2 py-0.5 rounded font-mono text-xs">${k}: <b>${Number(v).toFixed(3)}</b></span>`)
-          .join(" ");
+      container.innerHTML = activeMeta.samples.slice().reverse().map(s => {
+        const fname = `${s.sample_no}.jpg`;
+        const fileId = activeMeta.photo_file_ids ? activeMeta.photo_file_ids[fname] : null;
+        const photoLink = fileId
+          ? `<a class="btn btn-secondary" style="padding:6px 10px; font-size:12px;" href="/api/photo/${fileId}" target="_blank">View Photo</a>`
+          : `<span style="font-size:12px; color:var(--muted);">No photo</span>`;
         return `
-          <div class="border rounded-lg p-3 flex gap-3 items-start">
-            ${thumb}
-            <div class="flex-1 space-y-1">
-              <div class="flex justify-between text-xs font-bold">
-                <span>Row #${s.sample_no}</span>
-                <span class="text-slate-500">${s.date}</span>
-              </div>
-              <div class="flex flex-wrap gap-1">${vals}</div>
+          <div class="sample-row">
+            <div>
+              <strong>Sample #${s.sample_no}</strong>
+              <div class="work-meta">Date: ${s.date}</div>
             </div>
+            ${photoLink}
           </div>
         `;
       }).join("");
     }
 
-    async function handlePhotoSelected(evt) {
-      const file = evt.target.files[0];
-      if (!file) return;
-      document.getElementById("ocrSpinner").classList.remove("hidden");
-      const fd = new FormData();
-      fd.append("section", currentWork.section);
-      fd.append("photo", file);
-      try {
-        const data = await (await fetch("/api/ocr", {method: "POST", body: fd})).json();
-        pendingPhotoB64 = data.photo_b64;
-        pendingFields = data.fields;
-        pendingRawText = data.raw_text || "";
-        showReviewCard();
-      } catch (e) {
-        alert("OCR error — opening manual entry.");
-        openManualBlankReview();
-      } finally {
-        document.getElementById("ocrSpinner").classList.add("hidden");
-        evt.target.value = "";
+    function triggerOcrPicker() {
+      const inp = document.getElementById("ocrFileInput");
+      inp.value = "";
+      inp.click();
+    }
+
+    function triggerManualPhotoPicker() {
+      const inp = document.getElementById("manualPhotoInput");
+      inp.value = "";
+      inp.click();
+    }
+
+    // Converts any selected photo (including HEIC/large camera shots) into clean JPEG base64
+    function fileToJpegBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 1600;
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+              else { w = Math.round(w * maxDim / h); h = maxDim; }
+            }
+            const canvas = document.createElement("canvas");
+            canvas.width = w;
+            canvas.height = h;
+            canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+            resolve(dataUrl.split(",")[1]);
+          };
+          img.onerror = () => {
+            // Fallback to raw base64 if browser cannot decode into canvas
+            resolve(reader.result.split(",")[1]);
+          };
+          img.src = reader.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function setPhotoPreview(b64) {
+      tempPhotoB64 = b64 || null;
+      const img = document.getElementById("photoPreview");
+      const noText = document.getElementById("noPhotoText");
+      const attachBtn = document.getElementById("attachPhotoBtn");
+      const removeBtn = document.getElementById("removePhotoBtn");
+      if (tempPhotoB64) {
+        img.src = "data:image/jpeg;base64," + tempPhotoB64;
+        img.classList.remove("hidden");
+        noText.classList.add("hidden");
+        attachBtn.textContent = "🔄 Retake / Change Photo";
+        removeBtn.classList.remove("hidden");
+      } else {
+        img.src = "";
+        img.classList.add("hidden");
+        noText.classList.remove("hidden");
+        attachBtn.textContent = "📷 Take / Attach Photo";
+        removeBtn.classList.add("hidden");
       }
     }
 
-    function openManualBlankReview() {
-      pendingPhotoB64 = null;
-      pendingRawText = "Manual entry (no OCR)";
-      pendingFields = MAPPINGS[currentWork.section].columns
-        .filter(c => c.keyence_no !== null)
-        .map(c => ({
-          dim: c.dim, print_dim: c.print_dim, col_letter: c.col_letter,
-          keyence_no: c.keyence_no, nom: c.nom, lsl: c.lsl, usl: c.usl,
-          value: null, source: "Manual Entry", in_tolerance: null
-        }));
-      showReviewCard();
+    function clearAttachedPhoto() {
+      setPhotoPreview(null);
     }
 
-    function showReviewCard() {
-      document.getElementById("reviewSampleNo").textContent = currentWork.next_sample_no;
-      document.getElementById("sampleDateInput").value = todayStr();
-      document.getElementById("rawOcrBox").textContent = pendingRawText;
-      document.getElementById("reviewFields").innerHTML = pendingFields.map((f, i) => {
-        const isEst = f.source === "Closest-Value Estimate";
-        const badgeColor = isEst ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-700";
-        const warnText = isEst ? " — estimated guess — confirm" : "";
+    async function handleManualPhoto(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      try {
+        const b64 = await fileToJpegBase64(file);
+        setPhotoPreview(b64);
+      } catch (err) {
+        showError("Could not read selected photo: " + err.message);
+      }
+    }
+
+    async function handleOcrFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const loader = document.getElementById("loadingNotice");
+      loader.classList.remove("hidden");
+      showError("");
+      try {
+        const jpegB64 = await fileToJpegBase64(file);
+        const blob = await (await fetch("data:image/jpeg;base64," + jpegB64)).blob();
+        const form = new FormData();
+        form.append("section", activeMeta.section);
+        form.append("photo", blob, "scan.jpg");
+
+        const res = await fetch("/api/ocr", { method: "POST", body: form });
+        if (!res.ok) throw new Error(await res.text());
+        const data = await res.json();
+
+        currentFields = data.fields;
+        currentRawOcr = data.raw_text || "";
+        setPhotoPreview(jpegB64);
+        openReviewCard(`Review OCR — Sample #${activeMeta.next_sample_no}`);
+      } catch (err) {
+        showError("OCR scan failed: " + err.message);
+      } finally {
+        loader.classList.add("hidden");
+      }
+    }
+
+    function startManualEntry() {
+      showError("");
+      const cols = MAPPINGS[activeMeta.section].columns.filter(c => c.keyence_no !== null);
+      currentFields = cols.map(c => ({
+        dim: c.dim,
+        print_dim: c.print_dim,
+        col_letter: c.col_letter,
+        keyence_no: c.keyence_no,
+        nom: Number(c.nom),
+        lsl: Number(c.lsl),
+        usl: Number(c.usl),
+        value: null,
+        source: "Manual Entry",
+        in_tolerance: null
+      }));
+      currentRawOcr = "Manual Entry (OCR Skipped)";
+      setPhotoPreview(null);
+      openReviewCard(`Manual Input — Sample #${activeMeta.next_sample_no}`);
+    }
+
+    function openReviewCard(title) {
+      document.getElementById("reviewTitle").textContent = title;
+      document.getElementById("sampleDateInput").value = todayISO();
+      document.getElementById("rawOcrText").textContent = currentRawOcr;
+
+      const container = document.getElementById("fieldsContainer");
+      container.innerHTML = currentFields.map((f, idx) => {
+        const tolClass = f.in_tolerance === true ? "in-tol" : (f.in_tolerance === false ? "out-tol" : "");
+        const valStr = f.value !== null && f.value !== undefined ? f.value : "";
         return `
-          <div id="rowBox_${i}" class="p-2.5 rounded-lg border ${getTolBorder(f.value, f.lsl, f.usl)}">
-            <div class="flex justify-between items-center text-xs mb-1">
-              <span class="font-bold">${f.dim} <span class="text-slate-500">(Col ${f.col_letter} • [${f.keyence_no}])</span></span>
-              <span class="px-1.5 py-0.5 rounded font-medium ${badgeColor}">${f.source}${warnText}</span>
+          <div class="dim-item ${tolClass}" id="dimCard_${idx}">
+            <div class="dim-head">
+              <span class="dim-title">${f.dim} <span style="font-weight:400; color:var(--muted);">[Keyence #${f.keyence_no}]</span></span>
+              <span class="dim-tol">Nom ${f.nom} (${f.lsl} – ${f.usl})</span>
             </div>
-            <div class="flex items-center gap-2">
-              <input type="number" step="0.001" id="valInput_${i}" value="${f.value ?? ''}"
-                oninput="onValEdit(${i})" placeholder="Blank"
-                class="w-full border rounded px-2.5 py-2 font-mono text-base font-bold bg-white" />
-              <span class="text-xs text-slate-500 whitespace-nowrap">${f.lsl}–${f.usl}</span>
+            <div class="dim-sub">
+              <span>Print: ${f.print_dim || "-"} (Col ${f.col_letter})</span>
+              <span class="badge" id="badge_${idx}">${f.source}</span>
             </div>
+            <input type="number" step="any" inputmode="decimal" id="val_${idx}"
+              value="${valStr}" placeholder="Enter reading (mm)"
+              oninput="onReadingEdit(${idx})" />
           </div>
         `;
       }).join("");
+
       document.getElementById("reviewCard").classList.remove("hidden");
+      document.getElementById("reviewCard").scrollIntoView({ behavior: "smooth" });
     }
 
-    function getTolBorder(val, lsl, usl) {
-      if (val === null || val === "" || isNaN(val)) return "border-slate-300 bg-slate-50";
-      const n = Number(val);
-      return (n >= lsl && n <= usl) ? "border-emerald-400 bg-emerald-50" : "border-red-500 bg-red-50";
+    function onReadingEdit(idx) {
+      const f = currentFields[idx];
+      const raw = document.getElementById(`val_${idx}`).value;
+      const card = document.getElementById(`dimCard_${idx}`);
+      const badge = document.getElementById(`badge_${idx}`);
+      card.classList.remove("in-tol", "out-tol");
+
+      if (raw === "") {
+        f.value = null;
+        return;
+      }
+      const num = parseFloat(raw);
+      f.value = num;
+      if (f.source !== "Manual Entry") {
+        f.source = "Manual Override";
+        badge.textContent = "Manual Override";
+      }
+      if (!isNaN(num)) {
+        card.classList.add(num >= f.lsl && num <= f.usl ? "in-tol" : "out-tol");
+      }
     }
 
-    function onValEdit(i) {
-      const raw = document.getElementById(`valInput_${i}`).value;
-      pendingFields[i].value = raw === "" ? null : parseFloat(raw);
-      pendingFields[i].source = "Manual Entry";
-      document.getElementById(`rowBox_${i}`).className =
-        `p-2.5 rounded-lg border ${getTolBorder(pendingFields[i].value, pendingFields[i].lsl, pendingFields[i].usl)}`;
+    function cancelReview() {
+      document.getElementById("reviewCard").classList.add("hidden");
+      setPhotoPreview(null);
+      currentFields = [];
+      currentRawOcr = "";
     }
-
-    function cancelReview() { document.getElementById("reviewCard").classList.add("hidden"); }
 
     async function saveSample() {
       const btn = document.getElementById("saveSampleBtn");
-      btn.disabled = true; btn.textContent = "Saving & Syncing...";
-      showErr("");
-      const readings = {}, sources = {};
-      pendingFields.forEach(f => { readings[f.dim] = f.value; sources[f.dim] = f.source; });
+      btn.disabled = true;
+      showError("");
       try {
-        const res = await fetch(`/api/works/${encodeURIComponent(currentWork.work_name)}/samples`, {
-          method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({
-            date: document.getElementById("sampleDateInput").value,
-            readings, sources, raw_ocr_text: pendingRawText, temp_photo_b64: pendingPhotoB64
-          })
+        const readings = {};
+        const sources = {};
+        currentFields.forEach((f, idx) => {
+          const raw = document.getElementById(`val_${idx}`).value;
+          readings[f.dim] = raw === "" ? null : parseFloat(raw);
+          sources[f.dim] = f.source;
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Save failed");
-        currentWork = data;
+
+        const payload = {
+          date: document.getElementById("sampleDateInput").value || todayISO(),
+          readings,
+          sources,
+          raw_ocr_text: currentRawOcr,
+          temp_photo_b64: tempPhotoB64
+        };
+
+        const res = await fetch(`/api/works/${encodeURIComponent(activeMeta.work_name)}/samples`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error(await res.text());
+        activeMeta = await res.json();
+        cancelReview();
         renderWorkView();
-      } catch (e) {
-        showErr("Save Error: " + e.message);
+      } catch (err) {
+        showError("Save failed: " + err.message);
       } finally {
-        btn.disabled = false; btn.textContent = "Save Row & Sync Drive";
+        btn.disabled = false;
       }
-    }
-
-    function exportExcel() { window.location.href = `/api/works/${encodeURIComponent(currentWork.work_name)}/export`; }
-
-    async function deleteCurrentWork() {
-      if (!confirm(`Delete "${currentWork.work_name}" and all its photos from Google Drive?`)) return;
-      await fetch(`/api/works/${encodeURIComponent(currentWork.work_name)}`, {method: "DELETE"});
-      showHome();
     }
 
     init();
