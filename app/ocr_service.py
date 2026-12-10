@@ -39,7 +39,7 @@ Extract ALL measurement number-to-value pairs visible anywhere on the screen:
 2. From the right-hand measurement list where a black numbered box (1, 2, 3...) sits next to a green reading (e.g. 0.015 mm, 3.129 mm). Set source to "list_ocr".
 
 STRICTLY IGNORE program names, Serial Counters (0001), dates, timestamps, IP addresses, feature names (LN-LN005, PT-PT003, PARALLELISM003, STRAIGHT001, DIA002), OK/NG text, and UI buttons.
-If a decimal measurement is visible on the drawing but its `[number]` bracket is cut off or blurry, add that float to `unassigned_decimals`.
+If a decimal measurement is clearly visible on the drawing but its `[number]` bracket is cut off or blurry, add that float to `unassigned_decimals`.
 In `raw_text`, list every `[number]=value` pair found.
 """
 
@@ -49,7 +49,7 @@ In `raw_text`, list every `[number]=value` pair found.
         client = genai.Client(api_key=api_key)
         image_part = types.Part.from_bytes(data=image_bytes, mime_type=real_mime)
         response = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-3.5-flash-lite",
             contents=[image_part, prompt],
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
