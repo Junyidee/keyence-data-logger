@@ -124,6 +124,47 @@ def api_save_sample(work_name: str, req: SaveSampleReq):
         raise HTTPException(status_code=500, detail=str(exc))
 
 
+@app.delete("/api/works/{work_name}/samples/{sample_no}")
+def api_delete_sample(work_name: str, sample_no: int):
+    try:
+        _, meta = get_work_meta(work_name)
+        old_samples = meta.get("samples", [])
+        remaining = [s for s in old_samples if int(s.get("sample_no", 0)) != sample_no]
+        if len(remaining) == len(old_samples):
+            raise HTTPException(status_code=404, detail=f"Sample #{sample_no} not found")
+
+        old_photo_ids = meta.get("photo_file_ids") or {}
+        new_photo_ids: dict[str, str] = {}
+        new_samples = []
+
+        for idx, sample in enumerate(remaining, start=1):
+            old_no = int(sample.get("sample_no", idx))
+            old_fname = f"{old_no}.jpg"
+            new_fname = f"{idx}.jpg"
+
+            updated_sample = dict(sample)
+            updated_sample["sample_no"] = idx
+            if old_fname in old_photo_ids:
+                new_photo_ids[new_fname] = old_photo_ids[old_fname]
+                updated_sample["photo"] = f"photos/{new_fname}"
+            else:
+                updated_sample["photo"] = None
+
+            new_samples.append(updated_sample)
+
+        meta["samples"] = new_samples
+        meta["photo_file_ids"] = new_photo_ids
+        meta["next_sample_no"] = len(new_samples) + 1
+        meta["updated_at"] = datetime.now(timezone.utc).isoformat()
+
+        xlsx_bytes = build_data_excel(MAPPINGS[meta["section"]], new_samples)
+        return save_work_state(work_name, meta, xlsx_bytes)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
 @app.get("/api/works/{work_name}/export")
 def api_export_excel(work_name: str):
     _, meta = get_work_meta(work_name)
