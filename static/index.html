@@ -365,10 +365,37 @@
               <strong>Sample #${s.sample_no}</strong>
               <div class="work-meta">Date: ${s.date}</div>
             </div>
-            ${photoLink}
+            <div style="display:flex; gap:6px; align-items:center;">
+              ${photoLink}
+              <button class="btn btn-danger" style="padding:6px 10px; font-size:12px;" onclick="deleteSample(${s.sample_no}, this)">Delete</button>
+            </div>
           </div>
         `;
       }).join("");
+    }
+
+    async function deleteSample(sampleNo, btnEl) {
+      if (!confirm(`Delete Sample #${sampleNo}? Remaining samples will be renumbered automatically.`)) return;
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = "Deleting...";
+      }
+      showError("");
+      try {
+        const res = await fetch(
+          `/api/works/${encodeURIComponent(activeMeta.work_name)}/samples/${sampleNo}`,
+          { method: "DELETE" }
+        );
+        if (!res.ok) throw new Error(await res.text());
+        activeMeta = await res.json();
+        renderWorkView();
+      } catch (err) {
+        showError("Failed to delete sample: " + err.message);
+        if (btnEl) {
+          btnEl.disabled = false;
+          btnEl.textContent = "Delete";
+        }
+      }
     }
 
     function triggerOcrPicker() {
@@ -383,7 +410,6 @@
       inp.click();
     }
 
-    // Converts any selected photo (including HEIC/large camera shots) into clean JPEG base64
     function fileToJpegBase64(file) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -404,7 +430,6 @@
             resolve(dataUrl.split(",")[1]);
           };
           img.onerror = () => {
-            // Fallback to raw base64 if browser cannot decode into canvas
             resolve(reader.result.split(",")[1]);
           };
           img.src = reader.result;
