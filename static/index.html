@@ -29,7 +29,7 @@
     header h1 { margin: 0; font-size: 18px; }
     .sync-badge { font-size: 12px; color: #4ade80; margin-top: 2px; }
     .btn {
-      border: none; border-radius: 10px; padding: 11px 16px; font-size: 15px;
+      border: none; border-radius: 10px; padding: 11px 14px; font-size: 15px;
       font-weight: 600; cursor: pointer; display: inline-flex; align-items: center;
       justify-content: center; gap: 6px; text-decoration: none;
     }
@@ -65,8 +65,7 @@
     }
     .work-row:last-child { border-bottom: none; }
     .work-meta { font-size: 13px; color: var(--muted); margin-top: 2px; }
-    .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
-    @media (max-width: 480px) { .mode-grid { grid-template-columns: 1fr; } }
+    .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
     .photo-box {
       border: 1.5px dashed var(--border); border-radius: 12px; padding: 12px;
       background: #f8fafc; margin: 12px 0; text-align: center;
@@ -151,15 +150,23 @@
           </div>
         </div>
 
-        <div id="captureActions" class="mode-grid" style="margin-top:16px;">
-          <button class="btn btn-primary" onclick="triggerOcrPicker()">
-            📷 Scan Keyence Screen (OCR)
+        <div id="captureActions" class="mode-grid">
+          <button class="btn btn-primary" onclick="triggerInput('ocrCameraInput')">
+            📷 Camera (OCR)
           </button>
-          <button class="btn btn-secondary" onclick="startManualEntry()">
+          <button class="btn btn-secondary" onclick="triggerInput('ocrGalleryInput')">
+            🖼️ Gallery (OCR)
+          </button>
+        </div>
+        <div style="margin-top:10px;">
+          <button class="btn btn-secondary" style="width:100%;" onclick="startManualEntry()">
             ✍️ Skip OCR (Manual Input)
           </button>
         </div>
-        <input type="file" id="ocrFileInput" accept="image/*" class="hidden" onchange="handleOcrFile(event)" />
+
+        <input type="file" id="ocrCameraInput" accept="image/*" capture="environment" class="hidden" onchange="handleOcrFile(event)" />
+        <input type="file" id="ocrGalleryInput" accept="image/*" class="hidden" onchange="handleOcrFile(event)" />
+
         <div id="loadingNotice" class="hidden" style="margin-top:12px; font-size:14px; color:var(--primary); font-weight:600;">
           Processing Keyence photo with Gemini OCR...
         </div>
@@ -179,14 +186,18 @@
             No photo attached yet (optional for manual entry).
           </div>
           <div class="photo-actions">
-            <button type="button" class="btn btn-secondary" id="attachPhotoBtn" onclick="triggerManualPhotoPicker()">
-              📷 Take / Attach Photo
+            <button type="button" class="btn btn-secondary" id="attachCameraBtn" onclick="triggerInput('manualCameraInput')">
+              📷 Take Photo
+            </button>
+            <button type="button" class="btn btn-secondary" id="attachGalleryBtn" onclick="triggerInput('manualGalleryInput')">
+              🖼️ Gallery
             </button>
             <button type="button" class="btn btn-danger hidden" id="removePhotoBtn" onclick="clearAttachedPhoto()">
-              ✕ Remove Photo
+              ✕ Remove
             </button>
           </div>
-          <input type="file" id="manualPhotoInput" accept="image/*" class="hidden" onchange="handleManualPhoto(event)" />
+          <input type="file" id="manualCameraInput" accept="image/*" capture="environment" class="hidden" onchange="handleManualPhoto(event)" />
+          <input type="file" id="manualGalleryInput" accept="image/*" class="hidden" onchange="handleManualPhoto(event)" />
         </div>
 
         <div id="fieldsContainer"></div>
@@ -398,14 +409,8 @@
       }
     }
 
-    function triggerOcrPicker() {
-      const inp = document.getElementById("ocrFileInput");
-      inp.value = "";
-      inp.click();
-    }
-
-    function triggerManualPhotoPicker() {
-      const inp = document.getElementById("manualPhotoInput");
+    function triggerInput(inputId) {
+      const inp = document.getElementById(inputId);
       inp.value = "";
       inp.click();
     }
@@ -443,19 +448,19 @@
       tempPhotoB64 = b64 || null;
       const img = document.getElementById("photoPreview");
       const noText = document.getElementById("noPhotoText");
-      const attachBtn = document.getElementById("attachPhotoBtn");
+      const camBtn = document.getElementById("attachCameraBtn");
       const removeBtn = document.getElementById("removePhotoBtn");
       if (tempPhotoB64) {
         img.src = "data:image/jpeg;base64," + tempPhotoB64;
         img.classList.remove("hidden");
         noText.classList.add("hidden");
-        attachBtn.textContent = "🔄 Retake / Change Photo";
+        camBtn.textContent = "🔄 Retake Photo";
         removeBtn.classList.remove("hidden");
       } else {
         img.src = "";
         img.classList.add("hidden");
         noText.classList.remove("hidden");
-        attachBtn.textContent = "📷 Take / Attach Photo";
+        camBtn.textContent = "📷 Take Photo";
         removeBtn.classList.add("hidden");
       }
     }
