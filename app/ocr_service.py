@@ -1,24 +1,30 @@
-import os, json, time
+import os
+import json
+import time
 from typing import Any
 from google import genai
 from google.genai import types
 from pydantic import BaseModel
+
 
 class ExtractedPair(BaseModel):
     measurement_no: int
     value: float
     source: str
 
+
 class OcrExtractionResult(BaseModel):
     pairs: list[ExtractedPair]
     unassigned_decimals: list[float]
     raw_text: str
 
+
 DEFAULT_MODELS = [
+    "gemini-4-hydrogen",
+    "gemini-3.8-flash",
     "gemini-3.5-flash-lite",
-    "gemini-3.5-flash",
-    "gemini-3-flash-preview",
 ]
+
 
 def _detect_mime(data: bytes, fallback: str) -> str:
     if data.startswith(b"\xff\xd8\xff"):
@@ -30,6 +36,7 @@ def _detect_mime(data: bytes, fallback: str) -> str:
     if len(data) > 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "image/webp"
     return fallback if fallback and fallback.startswith("image/") else "image/jpeg"
+
 
 def _get_api_keys() -> list[str]:
     multi = os.environ.get("GEMINI_API_KEYS", "")
@@ -43,6 +50,7 @@ def _get_api_keys() -> list[str]:
             keys.append(k)
     return keys
 
+
 def _get_models() -> list[str]:
     custom = os.environ.get("GEMINI_MODELS", "").strip()
     if custom:
@@ -51,7 +59,12 @@ def _get_models() -> list[str]:
             return models
     return DEFAULT_MODELS
 
-def extract_and_map_measurements(image_bytes: bytes, section_cfg: dict, mime_type: str = "image/jpeg") -> dict[str, Any]:
+
+def extract_and_map_measurements(
+    image_bytes: bytes,
+    section_cfg: dict,
+    mime_type: str = "image/jpeg",
+) -> dict[str, Any]:
     api_keys = _get_api_keys()
     models = _get_models()
     target_nos = [c["keyence_no"] for c in section_cfg["columns"] if c["keyence_no"] is not None]
@@ -75,7 +88,11 @@ In `raw_text`, list every `[number]=value` pair found.
     used_engine = ""
 
     if not api_keys:
-        parsed = {"pairs": [], "unassigned_decimals": [], "raw_text": "OCR error: No GEMINI_API_KEY or GEMINI_API_KEYS configured in Render."}
+        parsed = {
+            "pairs": [],
+            "unassigned_decimals": [],
+            "raw_text": "OCR error: No GEMINI_API_KEY configured in Render Environment Variables.",
+        }
     else:
         image_part = types.Part.from_bytes(data=image_bytes, mime_type=real_mime)
         for model_name in models:
@@ -119,7 +136,11 @@ In `raw_text`, list every `[number]=value` pair found.
             by_no[m_no] = {"value": val, "source": p.get("source", "direct_ocr")}
             used_values.add(val)
 
-    unassigned = [float(v) for v in parsed.get("unassigned_decimals", []) if float(v) not in used_values]
+    unassigned = [
+        float(v)
+        for v in parsed.get("unassigned_decimals", [])
+        if float(v) not in used_values
+    ]
 
     mapped_fields = []
     for col_def in section_cfg["columns"]:
@@ -133,7 +154,10 @@ In `raw_text`, list every `[number]=value` pair found.
             val = by_no[k_no]["value"]
             source = "Bracket No. OCR" if by_no[k_no]["source"] == "bracket_ocr" else "Direct OCR"
         else:
-            candidates = [v for v in unassigned if (lsl - 1.5 * tol_span) <= v <= (usl + 1.5 * tol_span)]
+            candidates = [
+                v for v in unassigned
+                if (lsl - 1.5 * tol_span) <= v <= (usl + 1.5 * tol_span)
+            ]
             if candidates:
                 val = min(candidates, key=lambda x: abs(x - nom))
                 unassigned.remove(val)
@@ -143,9 +167,16 @@ In `raw_text`, list every `[number]=value` pair found.
 
         in_tol = (lsl <= val <= usl) if val is not None else None
         mapped_fields.append({
-            "dim": col_def["dim"], "print_dim": col_def["print_dim"], "col_letter": col_def["col_letter"],
-            "keyence_no": k_no, "nom": nom, "lsl": lsl, "usl": usl,
-            "value": val, "source": source, "in_tolerance": in_tol,
+            "dim": col_def["dim"],
+            "print_dim": col_def["print_dim"],
+            "col_letter": col_def["col_letter"],
+            "keyence_no": k_no,
+            "nom": nom,
+            "lsl": lsl,
+            "usl": usl,
+            "value": val,
+            "source": source,
+            "in_tolerance": in_tol,
         })
 
     return {"fields": mapped_fields, "raw_text": parsed.get("raw_text", "")}
