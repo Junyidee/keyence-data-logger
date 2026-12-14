@@ -1,4 +1,4 @@
-import os, json
+import os, json, time
 from typing import Any
 from google import genai
 from google.genai import types
@@ -14,6 +14,12 @@ class OcrExtractionResult(BaseModel):
     unassigned_decimals: list[float]
     raw_text: str
 
+DEFAULT_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-3-flash-preview",
+]
+
 def _detect_mime(data: bytes, fallback: str) -> str:
     if data.startswith(b"\xff\xd8\xff"):
         return "image/jpeg"
@@ -25,8 +31,29 @@ def _detect_mime(data: bytes, fallback: str) -> str:
         return "image/webp"
     return fallback if fallback and fallback.startswith("image/") else "image/jpeg"
 
+def _get_api_keys() -> list[str]:
+    multi = os.environ.get("GEMINI_API_KEYS", "")
+    single = os.environ.get("GEMINI_API_KEY", "")
+    raw_items = [k.strip() for k in (multi + "," + single).split(",") if k.strip()]
+    seen: set[str] = set()
+    keys: list[str] = []
+    for k in raw_items:
+        if k not in seen:
+            seen.add(k)
+            keys.append(k)
+    return keys
+
+def _get_models() -> list[str]:
+    custom = os.environ.get("GEMINI_MODELS", "").strip()
+    if custom:
+        models = [m.strip() for m in custom.split(",") if m.strip()]
+        if models:
+            return models
+    return DEFAULT_MODELS
+
 def extract_and_map_measurements(image_bytes: bytes, section_cfg: dict, mime_type: str = "image/jpeg") -> dict[str, Any]:
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    api_keys = _get_api_keys()
+    models = _get_models()
     target_nos = [c["keyence_no"] for c in section_cfg["columns"] if c["keyence_no"] is not None]
     real_mime = _detect_mime(image_bytes, mime_type)
 
@@ -43,23 +70,45 @@ If a decimal measurement is clearly visible on the drawing but its `[number]` br
 In `raw_text`, list every `[number]=value` pair found.
 """
 
-    try:
-        if not api_key:
-            raise RuntimeError("GEMINI_API_KEY is missing in Render Environment Variables.")
-        client = genai.Client(api_key=api_key)
+    parsed = None
+    attempt_errors: list[str] = []
+    used_engine = ""
+
+    if not api_keys:
+        parsed = {"pairs": [], "unassigned_decimals": [], "raw_text": "OCR error: No GEMINI_API_KEY or GEMINI_API_KEYS configured in Render."}
+    else:
         image_part = types.Part.from_bytes(data=image_bytes, mime_type=real_mime)
-        response = client.models.generate_content(
-            model="gemini-3.5-flash-lite",
-            contents=[image_part, prompt],
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=OcrExtractionResult,
-                temperature=0.0,
-            ),
-        )
-        parsed = json.loads(response.text)
-    except Exception as exc:
-        parsed = {"pairs": [], "unassigned_decimals": [], "raw_text": f"OCR error: {exc}"}
+        for model_name in models:
+            for key_idx, api_key in enumerate(api_keys, start=1):
+                try:
+                    client = genai.Client(api_key=api_key)
+                    response = client.models.generate_content(
+                        model=model_name,
+                        contents=[image_part, prompt],
+                        config=types.GenerateContentConfig(
+                            response_mime_type="application/json",
+                            response_schema=OcrExtractionResult,
+                            temperature=0.0,
+                        ),
+                    )
+                    parsed = json.loads(response.text)
+                    used_engine = f"{model_name} (Key #{key_idx})"
+                    break
+                except Exception as exc:
+                    attempt_errors.append(f"{model_name} [Key #{key_idx}]: {exc}")
+                    time.sleep(0.5)
+            if parsed is not None:
+                break
+
+    if parsed is None:
+        parsed = {
+            "pairs": [],
+            "unassigned_decimals": [],
+            "raw_text": "All OCR fallback attempts failed:\n" + "\n".join(attempt_errors),
+        }
+    elif used_engine:
+        existing_raw = parsed.get("raw_text", "")
+        parsed["raw_text"] = f"[Engine: {used_engine}]\n{existing_raw}".strip()
 
     by_no: dict[int, dict] = {}
     used_values: set[float] = set()
