@@ -20,8 +20,8 @@ class OcrExtractionResult(BaseModel):
 
 
 DEFAULT_MODELS = [
-    "gemini-4-hydrogen",
     "gemini-3.8-flash",
+    "gemini-4-hydrogen",
     "gemini-3.5-flash-lite",
 ]
 
@@ -172,11 +172,3 @@ In `raw_text`, list every `[number]=value` pair found.
             "col_letter": col_def["col_letter"],
             "keyence_no": k_no,
             "nom": nom,
-            "lsl": lsl,
-            "usl": usl,
-            "value": val,
-            "source": source,
-            "in_tolerance": in_tol,
-        })
-
-    return {"fields": mapped_fields, "raw_text": parsed.get("raw_text", "")}
